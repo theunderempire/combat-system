@@ -19,14 +19,14 @@ export class AppComponent {
     constructor(private materialsService: MaterialsService, private weaponsService: WeaponsService) {
         this.player1 = new Creature(materialsService);
         this.player2 = new Creature(materialsService);
-        this.player1.weapon = weaponsService.getWeapon('Short Sword', materialsService.getMaterial('Iron'));
+        this.player1.weapon = weaponsService.getWeapon('Short Sword', materialsService.getMaterial('Copper'));
         this.selectedAttack = this.player1.weapon.attacks[0];
 
         this.playerAttacks();
     }
 
     playerAttacks() {
-        console.log(this.selectedAttack, this.selectedTarget);
+        console.log(this.selectedAttack, this.player2);
         this.player1.performsAttack(this.selectedAttack).onTarget(this.player2);
     }
 

@@ -1,5 +1,10 @@
 import { Material } from '../material/material';
 
 export class BodyPart {
-    constructor(public name: string, public material: Material) {}
+    public subParts: BodyPart[][];
+    public isDamaged: boolean;
+
+    constructor(public name: string, public material?: Material) {
+        this.isDamaged = false;
+    }
 }

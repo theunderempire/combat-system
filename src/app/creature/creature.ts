@@ -1,11 +1,12 @@
 import { Weapon } from '../weapon/weapon';
 import { Attack } from '../attack/attack';
+import { AttackType } from '../attack/attack-type.enum';
 import { Body } from './body';
 import { MaterialsService } from '../material/materials.service';
 
 export class Creature {
     skill = 1;
-    size = 60000;
+    size = 61200;
     avgSize = 60000;
     strength = 1250;
 
@@ -13,8 +14,9 @@ export class Creature {
     weapon: Weapon;
     currentAttack: Attack;
     currentAttackMomentum: number;
+    currentTarget: Creature;
 
-    constructor(materialsService: MaterialsService) {
+    constructor(private materialsService: MaterialsService) {
         this.body = new Body(materialsService);
     }
 
@@ -27,35 +29,101 @@ export class Creature {
     }
 
     onTarget(target: Creature) {
-        // For edged Weapons, not using quality for now
-        // (aSY/wSY + (A+1)*aSF/wSF) * (10 + 2*a_quality) / (Sha * w_quality)
+        this.currentTarget = target;
+        const head = target.getBodyParts().head;
 
-        const targetArmor = target.getBodyParts().torso.material;
+        for (let i = 0; i < head.subParts.length; i++) {
+            const thisLayer = head.subParts[i];
+            const part = thisLayer[Math.floor(Math.random() * thisLayer.length)];
 
-        const aSY = targetArmor.shearYield;
-        const wSY = this.weapon.material.shearYield;
-        const A = this.currentAttack.contactArea;
-        const aSF = targetArmor.shearFracture;
-        const wSF = this.weapon.material.shearFracture;
+            if (!this.hitPart(part)) {
+                break;
+            }
+        }
+    }
 
-        const armorStrength = (aSY / wSY + (A + 1) * aSF / wSF) * (10 + 2);
+    hitPart(layer) {
+        console.log(layer.name);
+        return this.currentAttack.currentAttackType === AttackType.Edge ?
+             this.performEdgedAttack(layer) : this.performBluntAttack(layer.material);
+    }
 
-        console.log(this.currentAttackMomentum, armorStrength);
+    performEdgedAttack(layer) {
+        console.log('edged attack', this.currentAttackMomentum, this.calculateShearResistance(layer.material));
+        // Edged attack
+        const resistance = this.calculateShearResistance(layer.material);
+
+        if (this.currentAttackMomentum >= resistance) {
+            this.attackSuccess(layer, resistance);
+
+            return true;
+        } else {
+            return this.performBluntAttack(layer.material);
+        }
+    }
+
+    performBluntAttack(layer) {
+        const targetArmor = layer.material;
+
+        console.log('blunt attack', this.currentAttackMomentum, this.calculateImpactResistance(layer.material));
+
+        if (2 * this.weapon.size * this.weapon.material.impactYield > this.currentAttack.contactArea * targetArmor.material.density) {
+            const resistance = this.calculateImpactResistance(targetArmor);
+
+            if (this.currentAttackMomentum >= resistance) {
+                this.attackSuccess(layer, resistance);
+
+                return true;
+            } else {
+            if (this.currentAttack.defaultAttackType === AttackType.Edge) {
+                    this.currentAttackMomentum *= this.weapon.material.shearElasticity / 50000;
+                } else {
+                    this.currentAttackMomentum *= this.weapon.material.impactElasticity / 50000;
+                }
+                this.currentAttack.currentAttackType = AttackType.Blunt;
+
+                return true;
+            }
+        } else {
+            return false;
+        }
     }
 
     calculateAttackMomentum() {
-        const Skill = this.skill;
-        const Size = this.avgSize;
-        const Str = this.strength;
-        const Vel = this.currentAttack.velocity;
-        const i_Size = this.size;
-        const w_density = this.weapon.material.density;
-        const w_size = this.weapon.size;
+        return this.skill * this.size * this.strength * this.currentAttack.velocity /
+            (1000000 * (1 + this.avgSize / (this.weapon.material.density * this.weapon.size)));
+    }
 
-        return Skill * Size * Str * Vel / (1000000 * (1 + i_Size / (w_density * w_size)));
-    };
+    // For edged Weapons, not using quality for now
+    // (aSY/wSY + (A+1)*aSF/wSF) * (10 + 2*a_quality) / (Sha * w_quality)
+    calculateShearResistance(targetArmor) {
+        // const targetArmor = this.currentTarget.getBodyParts().torso.material;
+        const weaponMaterial = this.weapon.material;
+
+        return (targetArmor.shearYield / weaponMaterial.shearYield +
+            (this.currentAttack.contactArea + 1) * targetArmor.shearFracture / weaponMaterial.shearFracture) * (10 + 2);
+    }
+
+    // 2 * w_size * wIY > A * a_density
+    // M >= (2*aIF - aIY) * (2 + 0.4*a_quality) * A,
+    calculateImpactResistance(targetArmor) {
+        const targetMaterial = targetArmor.material;
+
+        return (2 * targetMaterial.impactFracture - targetMaterial.impactYield) * (2 + 0.4) * this.currentAttack.contactArea;
+    }
 
     getBodyParts() {
         return this.body;
     }
+
+    attackSuccess(layer, resistance) {
+        this.currentAttackMomentum -= resistance;
+        this.damageLayer(layer);
+    }
+
+    damageLayer(layer) {
+        layer.isDamaged = true;
+    }
+
+    equipArmor() {}
 }
